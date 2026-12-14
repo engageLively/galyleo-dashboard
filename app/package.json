@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "test": "vitest run",
     "docs": "typedoc --entryPointStrategy expand --entryPoints src --out docs"
   },
   "dependencies": {
@@ -20,6 +21,7 @@
     "@vitejs/plugin-react": "^4.0.0",
     "typedoc": "^0.28.19",
     "typescript": "^5.3.3",
-    "vite": "^4.5.5"
+    "vite": "^4.5.5",
+    "vitest": "^0.34.6"
   }
 }

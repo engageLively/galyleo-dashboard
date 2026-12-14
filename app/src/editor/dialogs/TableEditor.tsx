@@ -1,3 +1,9 @@
+/**
+ * The editor's Add Table / Edit Table dialog. A table comes either from a
+ * live SDTP server (pick a server and a remote table, then fetch its schema)
+ * or from a local SDML file ("Load from file…"), whose rows are embedded in
+ * the dashboard.
+ */
 import { useState, useEffect } from 'react';
 import type { GalyleoDashboard, GalyleoTableSpec, GalyleoColumn } from '../../types/dashboard';
 import {
@@ -5,15 +11,28 @@ import {
   fieldStyle, labelStyle, inputStyle, selectStyle,
   cancelBtnStyle, okBtnStyle, footerStyle,
 } from './dialogStyles';
+import { tableFromSdmlFile } from '../io/sdmlFile';
 
 interface Props {
+  /** The dashboard being edited; used to refuse a name already in use. */
   spec: GalyleoDashboard;
+  /** The table being edited, or null/undefined to add a new one. */
   editName?: string | null;
+  /** SDTP servers to offer; may arrive after the dialog opens. */
   tableServers?: string[];
+  /** Called with the table's name and spec when the user adds or loads a table. */
   onCommit: (name: string, tableSpec: GalyleoTableSpec) => void;
+  /** Called to close the dialog: after a commit, on Cancel, ✕ or a click outside. */
   onClose: () => void;
 }
 
+/**
+ * Dialog for adding a table to a dashboard, or editing one.
+ *
+ * Side effects: fetches table names and schemas from the selected SDTP
+ * server, shows problems with alert(), and reports the result through
+ * onCommit and onClose; it doesn't change the dashboard itself.
+ */
 export function TableEditor({ spec, editName, tableServers, onCommit, onClose }: Props) {
   const existing = editName ? spec.tables[editName] : null;
 
@@ -48,6 +67,8 @@ export function TableEditor({ spec, editName, tableServers, onCommit, onClose }:
     if (!editName && remoteName) setName(remoteName);
   }, [remoteName]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Fetch the remote table's columns into `columns`. Servers answer with a
+  // bare list, {schema: [...]} or {columns: [...]}, so all three are accepted.
   async function handleFetchSchema() {
     const rn = remoteName.trim();
     if (!url || !rn) { alert('Select a table first'); return; }
@@ -71,6 +92,7 @@ export function TableEditor({ spec, editName, tableServers, onCommit, onClose }:
     }
   }
 
+  // Commit a server-backed table, after checking every field is filled in.
   function handleOk() {
     const n = name.trim();
     if (!n) { alert('Table name is required'); return; }
@@ -150,21 +172,17 @@ export function TableEditor({ spec, editName, tableServers, onCommit, onClose }:
               if (!file) return;
               const reader = new FileReader();
               reader.onload = () => {
+                let table;
                 try {
-                  const sdml = JSON.parse(reader.result as string) as Record<string, unknown>;
-                  const tableName = (sdml.name as string | undefined) ?? file.name.replace(/\.[^.]+$/, '');
-                  if (!Array.isArray(sdml.columns) || sdml.columns.length === 0) {
-                    alert(`${file.name}: no columns found`); return;
-                  }
-                  if (!editName && spec.tables[tableName]) {
-                    alert(`Table "${tableName}" already exists`); return;
-                  }
-                  onCommit(tableName, {
-                    columns: sdml.columns as import('../../types/dashboard').GalyleoColumn[],
-                    rows: Array.isArray(sdml.rows) ? sdml.rows as unknown[][] : undefined,
-                  });
-                  onClose();
-                } catch { alert(`${file.name} is not valid JSON`); }
+                  table = tableFromSdmlFile(reader.result as string, file.name);
+                } catch (err) {
+                  alert((err as Error).message); return;
+                }
+                if (!editName && spec.tables[table.name]) {
+                  alert(`Table "${table.name}" already exists`); return;
+                }
+                onCommit(table.name, { columns: table.columns, rows: table.rows });
+                onClose();
               };
               reader.readAsText(file);
             };

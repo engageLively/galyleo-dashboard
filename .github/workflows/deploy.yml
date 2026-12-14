@@ -26,6 +26,11 @@ jobs:
         run: npm ci
         working-directory: app
 
+      # Don't deploy a build whose tests fail.
+      - name: Run tests
+        run: npm test
+        working-directory: app
+
       # --- Viewer build (base: /galyleo-dashboard/) ---
       - name: Build viewer
         run: npm run build
